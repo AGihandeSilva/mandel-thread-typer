@@ -9,6 +9,7 @@ set(MANDELBROT_USE_SFINAE OFF)
 set(MANDELBROT_ENABLE_HTTP_SERVER_CODE OFF)
 set(DEBUG_RAW_DATA OFF)
 set(ALLOCATE_EXTRA_CHARACTERS_FOR_STANDARD_VALUE ON)
+set(USE_SIMD_AVX2 ON)
 
 if (USE_GRPC)
 include(../grpc_cmake/common.cmake)
@@ -26,6 +27,15 @@ endif(MANDELBROT_ENABLE_HTTP_SERVER_CODE)
 if (DEBUG_RAW_DATA)
 add_definitions(-DDEBUG_RAW_DATA)
 endif(DEBUG_RAW_DATA)
+
+if (USE_SIMD_AVX2)
+    add_definitions(-DUSE_SIMD_AVX2)
+    if (MSVC)
+        add_definitions(/arch:AVX2)
+    else()
+        add_compile_options(-mavx2)
+    endif()
+endif()
 
 if (ALLOCATE_EXTRA_CHARACTERS_FOR_STANDARD_VALUE)
 #workaround for an apparent issue in the calculated number of digits returned by boost for float_oct 
@@ -78,7 +88,7 @@ if (MSVC)
 set(CMAKE_VS_PLATFORM_NAME x64)
 endif (MSVC)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 
 #add header files to IDE project (no target for them)
 FILE(GLOB_RECURSE myHeaderFiles "${CMAKE_CURRENT_LIST_DIR}/include/*.h")

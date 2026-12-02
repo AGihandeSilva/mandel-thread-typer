@@ -102,7 +102,8 @@ TODOs
      + optimise the end condition code
 
 * HW acceleration? (GPU? FPGA?)
-* Adjust the compute kernel to make use of SIMD operations?
+* ~~Adjust the compute kernel to make use of SIMD operations?~~
+     + this is implemented (currently just for the single-precision float and double types, which yields a roughly x2 speedup) as of 2/12/26
 
 
 

@@ -99,12 +99,12 @@ private:
 #endif 
 
 #ifdef MANDELBROT_USE_SFINAE
-    template <typename T, int Scaling = 0>
+    template <typename T, int64_t Scaling = 0>
     typename std::enable_if<!MandelParams::needs_scale_shift<T>::value&&
         MandelParams::multiply_by_float_supported<T>::value, bool>::type
     executeTask();
 #else
-    template <typename T, int Scaling = 0> requires IsFloatLikeType<T>
+    template <typename T, int64_t Scaling = 0> requires IsFloatLikeType<T>
     bool executeTask();
 #endif
 

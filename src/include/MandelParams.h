@@ -53,6 +53,8 @@ template <typename T>
 concept IsIntegerLikeType = MandelParams::needs_scale_shift<T>::value &&
 MandelParams::multiply_by_float_supported<T>::value;
 
+template <typename T>
+concept IsFloatingTypeForAVX2Operations = std::same_as<T, double> || std::same_as<T, float>;
 
 template <typename T>
 concept NeedsScaleShift = MandelParams::needs_scale_shift<T>::value;

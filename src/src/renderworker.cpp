@@ -252,12 +252,12 @@ bool RenderWorker::executeTask()
 }
 
 #ifdef MANDELBROT_USE_SFINAE
-template <typename T, int Scaling>
+template <typename T, int64_t Scaling>
 typename std::enable_if<!MandelParams::needs_scale_shift<T>::value&&
     MandelParams::multiply_by_float_supported<T>::value, bool>::type
     RenderWorker::executeTask()
 #else
-template <typename T, int Scaling> requires IsFloatLikeType<T>
+template <typename T, int64_t Scaling> requires IsFloatLikeType<T>
 bool RenderWorker::executeTask()
 #endif
 {
