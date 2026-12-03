@@ -222,8 +222,8 @@ namespace MandelBrotRenderer
 //assemble an AVX2 Handler using the hand-coded attributes given
 //to expose the required types and functions to call
 #define AVX2_IMPLEMENTATION(FN_SUFFIX, AVX2_TYPE, PARAMETER_TYPE)               \
-            using Array = AVX2_TYPE;                                            \
-    Array Load(const PARAMETER_TYPE* a)                                         \
+    using Array = AVX2_TYPE;                                                    \
+    AVX2_TYPE Load(const PARAMETER_TYPE* a)                                     \
     {                                                                           \
         return _mm256_load_##FN_SUFFIX(a);                                      \
     }                                                                           \

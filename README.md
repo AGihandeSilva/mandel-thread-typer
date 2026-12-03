@@ -27,7 +27,7 @@ Windows
 ----------
 Windows 11
 
-tested with Qt 6.3.2, CMake v4.4.0,  Microsoft Visual Studio Community 2022 (Version 17.14.45)
+tested with Qt 6.3.2, CMake v4.4.0,  Microsoft Visual Studio Community 2026 (Version 18.12.1)
 
 
 **Build Instructions**
