@@ -177,6 +177,83 @@ uint ComputeTaskGenerator<T, SCALE_SHIFT>::doMandelbrotCalc(const ParameterMaker
 
 #if defined(WIN32) && defined(__AVX2__) || defined(USE_SIMD_AVX2)
 
+#include <cstdint>
+
+#if defined(_MSC_VER)
+#include <intrin.h>
+#else
+#include <cpuid.h>
+#endif
+
+static void cpuid(
+    int leaf, int subleaf,
+    int& eax, int& ebx, int& ecx, int& edx)
+{
+#if defined(_MSC_VER)
+    int regs[4];
+    __cpuidex(regs, leaf, subleaf);
+    eax = regs[0];
+    ebx = regs[1];
+    ecx = regs[2];
+    edx = regs[3];
+#else
+    unsigned int a, b, c, d;
+    __cpuid_count(leaf, subleaf, a, b, c, d);
+    eax = (int)a;
+    ebx = (int)b;
+    ecx = (int)c;
+    edx = (int)d;
+#endif
+}
+
+static uint64_t xgetbv(uint32_t index)
+{
+#if defined(_MSC_VER)
+    return _xgetbv(index);
+#else
+    uint32_t eax, edx;
+    __asm__ volatile(
+        "xgetbv"
+        : "=a"(eax), "=d"(edx)
+        : "c"(index)
+        );
+    return ((uint64_t)edx << 32) | eax;
+#endif
+}
+
+bool has_avx512f()
+{
+    int eax, ebx, ecx, edx;
+
+    // Check maximum supported CPUID leaf.
+    cpuid(0, 0, eax, ebx, ecx, edx);
+    if (eax < 7)
+        return false;
+
+    // Check OSXSAVE and AVX support.
+    cpuid(1, 0, eax, ebx, ecx, edx);
+
+    constexpr int OSXSAVE = 1 << 27;
+    constexpr int AVX = 1 << 28;
+
+    if (!(ecx & OSXSAVE) || !(ecx & AVX))
+        return false;
+
+    // Check that the OS enables XMM, YMM, opmask,
+    // upper ZMM registers, and ZMM16-ZMM31 state.
+    constexpr uint64_t AVX512_STATE = 0xE6;
+
+    if ((xgetbv(0) & AVX512_STATE) != AVX512_STATE)
+        return false;
+
+    // CPUID leaf 7, subleaf 0, EBX bit 16 = AVX512F.
+    cpuid(7, 0, eax, ebx, ecx, edx);
+
+    constexpr int AVX512F = 1 << 16;
+
+    return (ebx & AVX512F) != 0;
+}
+
 template<typename T> requires IsFloatingTypeForAVX2Operations<T>
 ComputeTaskGenerator<T, 0>::ComputeTaskGenerator(RenderWorker& workerOwner) : workerOwner(workerOwner) {}
 
@@ -196,6 +273,12 @@ RenderWorker::computeFunction ComputeTaskGenerator<T, 0>::generateComputeTask()
 
         //generate parameters appropriate to the task and chosen numeric type
         MandelBrotRenderer::Int128 fixedScaling{ 1 };
+
+#if defined(_MSC_VER) || defined(USE_SIMD_AVX512_FOR_GCC)
+
+        bool useAVX512 = has_avx512f();
+#endif
+
         const ParameterMaker<T> newParams(segment, limit, fixedScaling);
         const T scaledYOrigin = newParams.m_originY + (static_cast<T>(y) * newParams.m_scaleFactor);
 
@@ -205,8 +288,14 @@ RenderWorker::computeFunction ComputeTaskGenerator<T, 0>::generateComputeTask()
         const MandelBrotRenderer::colorMapStore& colormap = workerOwner.getColormap();
         const T iterationColourScale = static_cast<T>(workerOwner.getIterationColourScale());
 
-        const uint calcIterationsDone =
-            doMandelbrotCalc(newParams, scaledYOrigin, ay, MaxIterations, currentPixelIndex, resultData, colormap, iterationColourScale, abort, setToGenerate);
+#if defined(_MSC_VER) || defined(USE_SIMD_AVX512_FOR_GCC)
+        const uint calcIterationsDone = useAVX512 ?
+            doAVXMandelbrotCalc<T, true>(newParams, scaledYOrigin, ay, MaxIterations, currentPixelIndex, resultData, colormap, iterationColourScale, abort, setToGenerate):
+
+#else
+    const uint calcIterationsDone =
+#endif
+            doAVXMandelbrotCalc<T, false>(newParams, scaledYOrigin, ay, MaxIterations, currentPixelIndex, resultData, colormap, iterationColourScale, abort, setToGenerate);
 
 
         resultData.m_iterationSum += calcIterationsDone;
@@ -219,59 +308,82 @@ RenderWorker::computeFunction ComputeTaskGenerator<T, 0>::generateComputeTask()
 
 namespace MandelBrotRenderer
 {
+#define CAT_IMPL(a, b) a##b
+#define CAT(a, b) CAT_IMPL(a, b)
+
+#define FN_IMPL(A, B, C, D) CAT(CAT(C, A), CAT(D, B))
 //assemble an AVX2 Handler using the hand-coded attributes given
 //to expose the required types and functions to call
-#define AVX2_IMPLEMENTATION(FN_SUFFIX, AVX2_TYPE, PARAMETER_TYPE)               \
+#define AVX2_IMPLEMENTATION(FN_SUFFIX, AVX2_TYPE, PARAMETER_TYPE, BIT_WIDTH)    \
     using Array = AVX2_TYPE;                                                    \
     AVX2_TYPE Load(const PARAMETER_TYPE* a)                                     \
     {                                                                           \
-        return _mm256_load_##FN_SUFFIX(a);                                      \
+        return FN_IMPL(BIT_WIDTH, FN_SUFFIX, _mm, _load_)(a);                   \
     }                                                                           \
                                                                                 \
     void Store(PARAMETER_TYPE* a, AVX2_TYPE v)                                  \
     {                                                                           \
-        return _mm256_store_##FN_SUFFIX(a, v);                                  \
+        return FN_IMPL(BIT_WIDTH, FN_SUFFIX, _mm, _store_)(a, v);               \
     }                                                                           \
                                                                                 \
     AVX2_TYPE Mult(AVX2_TYPE a, AVX2_TYPE b)                                    \
     {                                                                           \
-        return _mm256_mul_##FN_SUFFIX(a, b);                                    \
+        return FN_IMPL(BIT_WIDTH, FN_SUFFIX, _mm, _mul_)(a, b);                 \
     }                                                                           \
                                                                                 \
     AVX2_TYPE Add(AVX2_TYPE a, AVX2_TYPE b)                                     \
     {                                                                           \
-        return _mm256_add_##FN_SUFFIX(a, b);                                    \
+        return FN_IMPL(BIT_WIDTH, FN_SUFFIX, _mm, _add_)(a, b);                 \
     }                                                                           \
                                                                                 \
     AVX2_TYPE Subtract(AVX2_TYPE a, AVX2_TYPE b)                                \
     {                                                                           \
-        return _mm256_sub_##FN_SUFFIX(a, b);                                    \
+        return FN_IMPL(BIT_WIDTH, FN_SUFFIX, _mm, _sub_)(a, b);                 \
     }                                                                           \
                                                                                 \
     AVX2_TYPE Set1(PARAMETER_TYPE v)                                            \
     {                                                                           \
-        return _mm256_set1_##FN_SUFFIX(v);                                      \
+        return FN_IMPL(BIT_WIDTH, FN_SUFFIX, _mm, _set1_)(v);                   \
     }                                                                           
 
 
-    template<typename T>
+    template<typename T, bool useAVX_512 = false>
     struct AVX2Handler;
 
     template<>
-    struct AVX2Handler<double>
+    struct AVX2Handler<double, false>
     {
-        AVX2_IMPLEMENTATION(pd, __m256d, double);
+        AVX2_IMPLEMENTATION(pd, __m256d, double, 256);
 
         static constexpr int AVX2_VEC_WIDTH = 4;
     };
 
     template<>
-    struct AVX2Handler<float>
+    struct AVX2Handler<float, false>
     {
-        AVX2_IMPLEMENTATION(ps, __m256, float);
+        AVX2_IMPLEMENTATION(ps, __m256, float, 256);
 
         static constexpr int AVX2_VEC_WIDTH = 8;
     };
+
+#if defined(WIN32) || defined(USE_SIMD_AVX512_FOR_GCC)
+
+    template<>
+    struct AVX2Handler<double, true>
+    {
+        AVX2_IMPLEMENTATION(pd, __m512d, double, 512);
+
+        static constexpr int AVX2_VEC_WIDTH = 8;
+    };
+
+    template<>
+    struct AVX2Handler<float, true>
+    {
+        AVX2_IMPLEMENTATION(ps, __m512, float, 512);
+
+        static constexpr int AVX2_VEC_WIDTH = 16;
+    };
+#endif
 };
 
 
@@ -290,8 +402,8 @@ bool AllValuesAreTrue(const bool(&array)[N])
 }
 
 
-template<typename T> requires IsFloatingTypeForAVX2Operations<T>
-uint ComputeTaskGenerator<T, 0>::doMandelbrotCalc(
+template<typename T, bool U> requires IsFloatingTypeForAVX2Operations<T>
+uint doAVXMandelbrotCalc(
 const ParameterMaker<T>& newParams,
     const T& scaledYOrigin,
     const T& ay,
@@ -308,7 +420,7 @@ const ParameterMaker<T>& newParams,
     //prepare an AVX2 handler object which will ensure
     //the correct AVX2 functions and types are used for the templated
     //variable type
-    MandelBrotRenderer::AVX2Handler<T> avx2Handler;
+    MandelBrotRenderer::AVX2Handler<T, U> avx2Handler;
 
     constexpr int numPixels = avx2Handler.AVX2_VEC_WIDTH;
     alignas(32) T ax[numPixels]{};
@@ -353,8 +465,8 @@ const ParameterMaker<T>& newParams,
                 break;
 
             //1) a1 * a1
-            typename MandelBrotRenderer::AVX2Handler<T>::Array va = avx2Handler.Load(a1);
-            typename MandelBrotRenderer::AVX2Handler<T>::Array vr = avx2Handler.Mult(va, va);
+            typename MandelBrotRenderer::AVX2Handler<T,U>::Array va = avx2Handler.Load(a1);
+            typename MandelBrotRenderer::AVX2Handler<T,U>::Array vr = avx2Handler.Mult(va, va);
             avx2Handler.Store(aSquared, vr);
 
             //2) b1 * b1
@@ -364,7 +476,7 @@ const ParameterMaker<T>& newParams,
             
             //a1 * a1 - b1 * b1
             va = avx2Handler.Load(aSquared);
-            typename MandelBrotRenderer::AVX2Handler<T>::Array vb = avx2Handler.Load(bSquared);
+            typename MandelBrotRenderer::AVX2Handler<T, U>::Array vb = avx2Handler.Load(bSquared);
             vr = avx2Handler.Subtract(va, vb);
             avx2Handler.Store(a2, vr);
 
