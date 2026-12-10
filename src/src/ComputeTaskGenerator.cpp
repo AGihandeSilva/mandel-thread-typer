@@ -4,6 +4,10 @@
 
 #if defined(WIN32) && defined(__AVX2__) || defined(USE_SIMD_AVX2)
 #include <immintrin.h>
+
+template<typename T>
+struct AVX2Handler;
+
 #endif
 
 
@@ -178,7 +182,7 @@ uint ComputeTaskGenerator<T, SCALE_SHIFT>::doMandelbrotCalc(const ParameterMaker
 #if defined(WIN32) && defined(__AVX2__) || defined(USE_SIMD_AVX2)
 
 template<typename T> requires IsFloatingTypeForAVX2Operations<T>
-ComputeTaskGenerator<T, 0>::ComputeTaskGenerator(RenderWorker& workerOwner) : workerOwner(workerOwner) {}
+ComputeTaskGenerator<T, 0>::ComputeTaskGenerator(RenderWorker& workerOwner) : workerOwner(workerOwner), m_avx2Handler{} {}
 
 template <typename T>  requires IsFloatingTypeForAVX2Operations<T>
 RenderWorker::computeFunction ComputeTaskGenerator<T, 0>::generateComputeTask()
@@ -192,7 +196,7 @@ RenderWorker::computeFunction ComputeTaskGenerator<T, 0>::generateComputeTask()
         const uint pass = workerOwner.getPassValue();
         const uint MaxIterations = RenderWorker::calcMaxIterations(pass);
 
-        const auto limit = static_cast<T>(4);
+        constexpr auto limit = static_cast<T>(4);
 
         //generate parameters appropriate to the task and chosen numeric type
         MandelBrotRenderer::Int128 fixedScaling{ 1 };
@@ -206,8 +210,8 @@ RenderWorker::computeFunction ComputeTaskGenerator<T, 0>::generateComputeTask()
         const T iterationColourScale = static_cast<T>(workerOwner.getIterationColourScale());
 
         const uint calcIterationsDone =
-            doMandelbrotCalc(newParams, scaledYOrigin, ay, MaxIterations, currentPixelIndex, resultData, colormap, iterationColourScale, abort, setToGenerate);
-
+            doAVXMandelbrotCalc<T>(newParams, scaledYOrigin, ay, MaxIterations, currentPixelIndex, 
+                                    resultData, colormap, iterationColourScale, abort, setToGenerate, m_avx2Handler);
 
         resultData.m_iterationSum += calcIterationsDone;
     });
@@ -216,64 +220,6 @@ RenderWorker::computeFunction ComputeTaskGenerator<T, 0>::generateComputeTask()
 #endif
 
 #if defined(WIN32) && defined(__AVX2__) || defined(USE_SIMD_AVX2)
-
-namespace MandelBrotRenderer
-{
-//assemble an AVX2 Handler using the hand-coded attributes given
-//to expose the required types and functions to call
-#define AVX2_IMPLEMENTATION(FN_SUFFIX, AVX2_TYPE, PARAMETER_TYPE)               \
-    using Array = AVX2_TYPE;                                                    \
-    AVX2_TYPE Load(const PARAMETER_TYPE* a)                                     \
-    {                                                                           \
-        return _mm256_load_##FN_SUFFIX(a);                                      \
-    }                                                                           \
-                                                                                \
-    void Store(PARAMETER_TYPE* a, AVX2_TYPE v)                                  \
-    {                                                                           \
-        return _mm256_store_##FN_SUFFIX(a, v);                                  \
-    }                                                                           \
-                                                                                \
-    AVX2_TYPE Mult(AVX2_TYPE a, AVX2_TYPE b)                                    \
-    {                                                                           \
-        return _mm256_mul_##FN_SUFFIX(a, b);                                    \
-    }                                                                           \
-                                                                                \
-    AVX2_TYPE Add(AVX2_TYPE a, AVX2_TYPE b)                                     \
-    {                                                                           \
-        return _mm256_add_##FN_SUFFIX(a, b);                                    \
-    }                                                                           \
-                                                                                \
-    AVX2_TYPE Subtract(AVX2_TYPE a, AVX2_TYPE b)                                \
-    {                                                                           \
-        return _mm256_sub_##FN_SUFFIX(a, b);                                    \
-    }                                                                           \
-                                                                                \
-    AVX2_TYPE Set1(PARAMETER_TYPE v)                                            \
-    {                                                                           \
-        return _mm256_set1_##FN_SUFFIX(v);                                      \
-    }                                                                           
-
-
-    template<typename T>
-    struct AVX2Handler;
-
-    template<>
-    struct AVX2Handler<double>
-    {
-        AVX2_IMPLEMENTATION(pd, __m256d, double);
-
-        static constexpr int AVX2_VEC_WIDTH = 4;
-    };
-
-    template<>
-    struct AVX2Handler<float>
-    {
-        AVX2_IMPLEMENTATION(ps, __m256, float);
-
-        static constexpr int AVX2_VEC_WIDTH = 8;
-    };
-};
-
 
 template <size_t N>
 bool AllValuesAreTrue(const bool(&array)[N])
@@ -291,7 +237,7 @@ bool AllValuesAreTrue(const bool(&array)[N])
 
 
 template<typename T> requires IsFloatingTypeForAVX2Operations<T>
-uint ComputeTaskGenerator<T, 0>::doMandelbrotCalc(
+uint doAVXMandelbrotCalc(
 const ParameterMaker<T>& newParams,
     const T& scaledYOrigin,
     const T& ay,
@@ -301,14 +247,10 @@ const ParameterMaker<T>& newParams,
     const MandelBrotRenderer::colorMapStore& colormap,
     const T iterationColourScale,
     const bool& abort,
-    const MandelBrotRenderer::setType& setToGenerate)
+    const MandelBrotRenderer::setType& setToGenerate,
+    const MandelBrotRenderer::AVX2Handler<T> avx2Handler)
 {
     uint result = 0;
-
-    //prepare an AVX2 handler object which will ensure
-    //the correct AVX2 functions and types are used for the templated
-    //variable type
-    MandelBrotRenderer::AVX2Handler<T> avx2Handler;
 
     constexpr int numPixels = avx2Handler.AVX2_VEC_WIDTH;
     alignas(32) T ax[numPixels]{};
@@ -316,12 +258,23 @@ const ParameterMaker<T>& newParams,
     alignas(32) T b1[numPixels]{};
     alignas(32) T a2[numPixels]{};
     alignas(32) T b2[numPixels]{};
-    alignas(32) bool pixelValueResolved[numPixels]{};
-
     alignas(32) T aSquared[numPixels]{};
     alignas(32) T bSquared[numPixels]{};
     alignas(32) T mod2Sq[numPixels]{};
-    alignas(32) uint calculatedIterations[numPixels]{};
+    alignas(32) T calculatedIterations[numPixels]{};
+
+    uint originalFlags[numPixels]{};
+
+    typename MandelBrotRenderer::AVX2Handler<T>::Array resolvedNow{};
+    typename MandelBrotRenderer::AVX2Handler<T>::Array calcIterationValues{};
+    typename MandelBrotRenderer::AVX2Handler<T>::Array maskedIterationValues{};
+    typename MandelBrotRenderer::AVX2Handler<T>::Array alreadyResolved{};
+
+    typename MandelBrotRenderer::AVX2Handler<T>::Array va;
+    typename MandelBrotRenderer::AVX2Handler<T>::Array vb;
+    typename MandelBrotRenderer::AVX2Handler<T>::Array vr;
+
+    const typename MandelBrotRenderer::AVX2Handler<T>::Array allSetArray (avx2Handler.Set1(-1));
 
     for (int x = newParams.m_minX; x < newParams.m_maxX && !abort; x += numPixels) {
 
@@ -329,14 +282,11 @@ const ParameterMaker<T>& newParams,
         {
             ax[i] = (setToGenerate == MandelBrotRenderer::setType::mandelbrot) ? newParams.m_originX + (static_cast<T>(x + i) * newParams.m_scaleFactor) :
                 newParams.m_originX;
-        }
-
-        for (int i = 0; i < numPixels; ++i)
-        {
             a1[i] = (setToGenerate == MandelBrotRenderer::setType::mandelbrot) ? ax[i] : newParams.m_originX + (static_cast<T>(x + i) * newParams.m_scaleFactor);
             b1[i] = (setToGenerate == MandelBrotRenderer::setType::mandelbrot) ? ay : scaledYOrigin;
-            pixelValueResolved[i] = false;
         }
+
+        maskedIterationValues = avx2Handler.Set1(0);
 
         uint numIterations = 0;
 
@@ -353,8 +303,8 @@ const ParameterMaker<T>& newParams,
                 break;
 
             //1) a1 * a1
-            typename MandelBrotRenderer::AVX2Handler<T>::Array va = avx2Handler.Load(a1);
-            typename MandelBrotRenderer::AVX2Handler<T>::Array vr = avx2Handler.Mult(va, va);
+            va = avx2Handler.Load(a1);
+            vr = avx2Handler.Mult(va, va);
             avx2Handler.Store(aSquared, vr);
 
             //2) b1 * b1
@@ -364,7 +314,7 @@ const ParameterMaker<T>& newParams,
             
             //a1 * a1 - b1 * b1
             va = avx2Handler.Load(aSquared);
-            typename MandelBrotRenderer::AVX2Handler<T>::Array vb = avx2Handler.Load(bSquared);
+            vb = avx2Handler.Load(bSquared);
             vr = avx2Handler.Subtract(va, vb);
             avx2Handler.Store(a2, vr);
 
@@ -406,22 +356,29 @@ const ParameterMaker<T>& newParams,
             vb = avx2Handler.Load(bSquared);
             vr = avx2Handler.Add(va, vb);
             avx2Handler.Store(mod2Sq, vr);
-    
-            bool flagsChanged = false;
-            for (int i = 0; i < numPixels; ++i)
-            {
-                if (!pixelValueResolved[i] && mod2Sq[i] > newParams.m_limit)
-                {
-                    pixelValueResolved[i] = true;
-                    calculatedIterations[i] = numIterations;
-                    flagsChanged = true;
-                }
-            }
 
-            if (flagsChanged)
-            {
-                allDone = AllValuesAreTrue<numPixels>(pixelValueResolved);
-            }
+
+            //compare with threshold
+            va = avx2Handler.Load(mod2Sq);
+            vb = avx2Handler.Set1(newParams.m_limit);
+            resolvedNow = avx2Handler.CmpGreaterThan(va, vb);
+
+            //identify pixels which have fulfilled the exit condition
+            vb = avx2Handler.Set1(0);
+            alreadyResolved = avx2Handler.CmpGreaterThan(maskedIterationValues, vb);
+
+            calcIterationValues = avx2Handler.Set1(numIterations);
+            //prepare the required mix of iteration count values from
+            //the mix of already resolved pixels and the remaining pixels still running with the current count
+            vr = avx2Handler.Blend(calcIterationValues, maskedIterationValues, alreadyResolved);
+            va = maskedIterationValues;
+
+            //blend already fixed iteration count values with the current iteration count
+            //(for any pixels which have just finished their computation loop now)
+            maskedIterationValues = avx2Handler.Blend(va, vr, resolvedNow);
+
+            alreadyResolved = avx2Handler.CmpGreaterThan(maskedIterationValues, vb);
+            allDone = avx2Handler.AllSet(alreadyResolved, allSetArray);
 
             if (allDone || ++numIterations >= MaxIterations)
                 break;
@@ -480,30 +437,38 @@ const ParameterMaker<T>& newParams,
             vr = avx2Handler.Add(va, vb);
             avx2Handler.Store(mod2Sq, vr);
 
-            flagsChanged = false;
-            for (int i = 0; i < numPixels; ++i)
-            {
-                if (!pixelValueResolved[i] &&
-                    mod2Sq[i] > newParams.m_limit)
-                {
-                    pixelValueResolved[i] = true;
-                    calculatedIterations[i] = numIterations;
-                    flagsChanged = true;
-                }
-            }
+            //compare with threshold
+            va = avx2Handler.Load(mod2Sq);
+            vb = avx2Handler.Set1(newParams.m_limit);
+            resolvedNow = avx2Handler.CmpGreaterThan(va, vb);
 
-            if (flagsChanged)
-            {
-                allDone = AllValuesAreTrue<numPixels>(pixelValueResolved);
-            }
+            //identify pixels which have fulfilled the exit condition
+            vb = avx2Handler.Set1(0);
+            alreadyResolved = avx2Handler.CmpGreaterThan(maskedIterationValues, vb);
+
+            calcIterationValues = avx2Handler.Set1(numIterations);
+            //prepare the required mix of iteration count values from
+            //the mix of already resolved pixels and the remaining pixels still running with the current count
+            vr = avx2Handler.Blend(calcIterationValues, maskedIterationValues, alreadyResolved);
+            va = maskedIterationValues;
+
+            //blend already fixed iteration count values with the current iteration count
+            //(for any pixels which have just finished their computation loop now)
+            maskedIterationValues = avx2Handler.Blend(va, vr, resolvedNow);
+
+            alreadyResolved = avx2Handler.CmpGreaterThan(maskedIterationValues, vb);
+            allDone = avx2Handler.AllSet(alreadyResolved, allSetArray);
+
         } while (!allDone && !abort);
+
+        avx2Handler.Store(calculatedIterations, maskedIterationValues);
 
         for (int i = 0; i < numPixels; ++i)
         {
             if (x + i < newParams.m_maxX)
             {
-                const int calculatedValue = pixelValueResolved[i] ? calculatedIterations[i] : 0;
-                result += pixelValueResolved[i] ? calculatedValue : MaxIterations;
+                const int calculatedValue = calculatedIterations[i];
+                result += calculatedValue != 0 ? calculatedValue : MaxIterations;
                 
                if (currentPixelIndex < (resultData.m_rawResultData->size()) &&
                 calculatedValue < MaxIterations && calculatedValue != 0) {

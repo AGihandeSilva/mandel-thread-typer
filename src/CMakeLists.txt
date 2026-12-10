@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.30.9)
+cmake_minimum_required(VERSION 4.2.3)
 
 project(mandelbrot)
 
@@ -48,11 +48,7 @@ set(cmake_module_path ${cmake_module_path})
 
 include(FetchContent)
 
-
-fetchcontent_declare(
-    json
-    URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
-)
+fetchcontent_declare(json GIT_REPOSITORY https://github.com/nlohmann/json.git GIT_TAG v3.12.0)
 
 fetchcontent_declare(
     Boost
