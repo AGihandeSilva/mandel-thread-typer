@@ -324,6 +324,7 @@ PRIVATE Qt6::Widgets
 Boost::multiprecision 
 Boost::asio
 Boost::beast
+nlohmann_json::nlohmann_json
 )
 
 if (USE_GRPC)

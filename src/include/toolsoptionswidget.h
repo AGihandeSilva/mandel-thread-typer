@@ -33,6 +33,7 @@ public slots:
     RenderThread::typeNameUser AddNumericTypeToSelector() const;
 
 private:
+    void closeEvent(QCloseEvent* event) override;
     QButtonGroup* addNumPassesArea();
     QButtonGroup* addthreadAlgorithmArea();
     void addThreadSlider();

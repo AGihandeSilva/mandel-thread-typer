@@ -235,6 +235,7 @@
   <ItemGroup>
     <Natvis Include="F:\data\githubCoding\mandelbrot\mandel-thread-typer\src\_deps\boost-src\libs\assert\extra\boost_assert.natvis" />
     <Natvis Include="F:\data\githubCoding\mandelbrot\mandel-thread-typer\src\_deps\boost-src\libs\unordered\extra\boost_unordered.natvis" />
+    <Natvis Include="F:\data\githubCoding\mandelbrot\mandel-thread-typer\src\_deps\json-src\nlohmann_json.natvis" />
   </ItemGroup>
   <ItemGroup>
     <None Include="F:\data\githubCoding\mandelbrot\mandel-thread-typer\src\mandelbrotresources.qrc" />

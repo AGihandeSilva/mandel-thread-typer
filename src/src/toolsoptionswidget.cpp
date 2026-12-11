@@ -14,6 +14,7 @@
 #include <QList>
 #include <QComboBox>
 #include <QStandardItemModel>
+#include <QCloseEvent>
 
 #include <exception>
 #include <iostream>
@@ -86,6 +87,21 @@ ToolsOptionsWidget::ToolsOptionsWidget(RenderThread *masterThread, MandelbrotWid
     updateFromSettings();
 
     applicationSettingsHandler.registerSettingsUser(this);
+}
+
+void ToolsOptionsWidget::closeEvent(QCloseEvent* event)
+{
+    if (mainWidget)
+    {
+        mainWidget->getInfoDisplayer().writeSettings();
+    }
+
+    if (masterThread)
+    {
+        masterThread->writeSettings();
+    }
+
+    event->accept();
 }
 
 void ToolsOptionsWidget::processSettingUpdate(QSettings& settings)
