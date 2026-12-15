@@ -28,7 +28,8 @@ public:
                        RenderThread* parentThread,
                        MandelbrotWidget* owner,
                        uint currentPassValue,
-                       uint finalPassValue,
+                       uint finalPassValue, 
+                       uint iterationUpperLimit,
                        MandelBrotRenderer::colorMapStore& colormap,
                        bool restart,
                        const bool& abort,
@@ -62,6 +63,8 @@ public:
     static uint calcMaxIterations(uint pass) { return ((1 << (2 * pass + 6)) + 32); }
 
     MandelBrotRenderer::setType getSetToGenerate() const;
+
+    uint getIterationUpperLimit() { return m_iterationUpperLimit; }
 
     MandelBrotRenderer::colorMapStore &getColormap() const;
 
@@ -117,6 +120,7 @@ private:
     uint pass;
     const uint finalPassValue;
     const uint MaxMaxIterations;
+    const uint m_iterationUpperLimit;
     const double iterationColourScale;
 
     MandelBrotRenderer::colorMapStore& colormap;

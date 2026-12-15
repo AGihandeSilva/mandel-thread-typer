@@ -1,6 +1,7 @@
 #include "ComputeTaskGenerator.h"
 #include "ParameterMaker.h"
 #include "renderworker.h"
+#include <algorithm>
 
 #if defined(WIN32) && defined(__AVX2__) || defined(USE_SIMD_AVX2)
 #include <immintrin.h>
@@ -76,7 +77,9 @@ RenderWorker::computeFunction ComputeTaskGenerator<T, SCALE_SHIFT>::generateComp
 #endif
 
                     const uint pass = workerOwner.getPassValue();
-                    const uint MaxIterations = RenderWorker::calcMaxIterations(pass);
+                    const uint defaultCalculatedMaxIteration = RenderWorker::calcMaxIterations(pass);
+                    const uint userSpecifiedMaxIteration = workerOwner.getIterationUpperLimit();
+                    const uint MaxIterations = std::min<uint>(defaultCalculatedMaxIteration, userSpecifiedMaxIteration);
 
                     const auto limit = static_cast<T>(4);
 
@@ -194,7 +197,9 @@ RenderWorker::computeFunction ComputeTaskGenerator<T, 0>::generateComputeTask()
 #endif
 
         const uint pass = workerOwner.getPassValue();
-        const uint MaxIterations = RenderWorker::calcMaxIterations(pass);
+        const uint defaultCalculatedMaxIteration = RenderWorker::calcMaxIterations(pass);
+        const uint userSpecifiedMaxIteration = workerOwner.getIterationUpperLimit();
+        const uint MaxIterations = std::min<uint>(defaultCalculatedMaxIteration, userSpecifiedMaxIteration);
 
         constexpr auto limit = static_cast<T>(4);
 

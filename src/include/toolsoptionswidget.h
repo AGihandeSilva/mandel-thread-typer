@@ -18,9 +18,11 @@ class QSpinBox;
 class QComboBox;
 class MandelbrotWidget;
 class SettingsHandler;
+class QPushButton;
 
 class ToolsOptionsWidget : public QDialog, public SettingsUser
 {
+    Q_OBJECT
 public:
     explicit ToolsOptionsWidget(RenderThread *masterThread, MandelbrotWidget* mainWidget, SettingsHandler& settingsHandler);
 
@@ -31,6 +33,7 @@ public slots:
     void updateAndShow();
     void enforceChosenDataType(int index);
     RenderThread::typeNameUser AddNumericTypeToSelector() const;
+    void resetMaxIterationLimit();
 
 private:
     void closeEvent(QCloseEvent* event) override;
@@ -38,6 +41,7 @@ private:
     QButtonGroup* addthreadAlgorithmArea();
     void addThreadSlider();
     void createThreadSlider();
+    void addMaxIterationLimitField();
     void addColorMapSizeField();
     void addNumericTypeSelector();
     void addInfoControlButton();
@@ -48,10 +52,14 @@ private:
 signals:
     void numericTypeChosen(int index);
 
+private:
     QVBoxLayout* toolsOptionsLayout;
     QLabel* sliderTitle;
     QSlider* threadCountSlider;
     QLabel* numPassesTitle;
+    QLabel* m_maxIterationLimitLabel;
+    QSpinBox* m_maxIterationLimitSetting;
+    QPushButton* m_resetMaxIterationLimitButton;
     QLabel* threadAlgorithmTitle;
     QButtonGroup* numPassesButtons;
     QHBoxLayout* numPassesLayout;
@@ -73,6 +81,7 @@ signals:
     int numPassValue;
     int numWorkerThreads;
     bool m_threadMediatorEnabled;
+    int m_iterationUpperLimit;
     int m_colorMapSize;
     bool displayDetailedInfo;
 
@@ -84,6 +93,7 @@ signals:
     void setNumWorkerThreadsInGUI();
     void setAlgorithmInGUI();
     void setNumPassesInGUI();
+    void setMaxIterationLimitInGUI();
     void setColorMapSizeinGUI();
     void setDetailedInfoInGUI();
     void setNumericTypeInGUI();

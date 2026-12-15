@@ -138,6 +138,7 @@ namespace MandelBrotRenderer
         int m_currentNumPassValue;
         int m_nextNumPassValue;
         bool m_threadMediatorEnabled;
+        int m_iterationUpperLimit;
         int m_colorMapSize;
         internalDataType m_numericType;
         qint64 m_iterationSumCount;
@@ -160,6 +161,7 @@ namespace MandelBrotRenderer
 
         /* Renderer settings */
             bool m_threadMediatorEnabled;
+            int m_iterationUpperLimit;
             int m_colorMapSize;
             internalDataType m_numericType;
     };

@@ -310,6 +310,7 @@ RendererConfig MandelbrotWidget::generateConfigData()
                           m_curScale,
                           m_pixmapScale,
                           m_thread.getRendererData().m_threadMediatorEnabled,
+                          m_thread.getRendererData().m_iterationUpperLimit,
                           m_thread.getRendererData().m_colorMapSize,
                           m_thread.getRendererData().m_numericType);
 
@@ -982,10 +983,16 @@ void MandelbrotWidget::displayIterationsPerPixel(qint64 iterationSum)
     getInfoDisplayer().setIterationsPerPixel(static_cast<double>(iterationSum) * m_perPixelCoeff);
 }
 
-void MandelbrotWidget::displayColorMapSizeInfo(int m_colorMapSize)
+void MandelbrotWidget::displayUpperIterationLimit(int upperIterationLimit)
 {
     QMutexLocker locker(&m_infoDisplayMutex);
-    getInfoDisplayer().setColorMapSize(m_colorMapSize);
+    getInfoDisplayer().setUpperIterationLimit(upperIterationLimit);
+}
+
+void MandelbrotWidget::displayColorMapSizeInfo(int colorMapSize)
+{
+    QMutexLocker locker(&m_infoDisplayMutex);
+    getInfoDisplayer().setColorMapSize(colorMapSize);
 }
 
 void MandelbrotWidget::displayInternalDataType(const QString& description)

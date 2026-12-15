@@ -95,7 +95,7 @@ RenderThread::RenderThread(SettingsHandler& settingsHandler, MandelBrotRenderer:
       m_quitIsPending(false),
       finishTheLoop(false), currentPass(0),
       checksum(1),
-      possiblePassValues{MAX_PASSES / 2, defaultNumPassesValue, MAX_PASSES - 1, MAX_PASSES},
+      m_possiblePassValues{MAX_PASSES / 2, defaultNumPassesValue, MAX_PASSES - 1, MAX_PASSES},
       threadConfigurer(nullptr),
       numPassesConfigurer(nullptr),
       applicationSettingsHandler(settingsHandler),
@@ -104,11 +104,14 @@ RenderThread::RenderThread(SettingsHandler& settingsHandler, MandelBrotRenderer:
       originX(MandelbrotWidget::s_unInitializedFloatString),  //TODO improve this, check for the lifetime of this static value
       originY(MandelbrotWidget::s_unInitializedFloatString),
       scaleFactor(MandelbrotWidget::s_unInitializedFloatString),
-      abort(false), currentImage(nullptr), computationChunksDone(0), m_colorMapSize(MandelBrotRenderer::DefaultColormapSize),
+      abort(false), currentImage(nullptr), computationChunksDone(0), 
+      m_iterationUpperLimit(RenderWorker::calcMaxIterations(MandelBrotRenderer::defaultNumPassesValue)),
+      m_colorMapSize(MandelBrotRenderer::DefaultColormapSize),
       timerInSeconds(this),
       numWorkerThreads(calculateInitialNumThreads()),
       sem(nullptr),
-      rendererData { numWorkerThreads, possiblePassValues[1], possiblePassValues[1], threadReallocationDefaultEnabled, m_colorMapSize,
+      rendererData { numWorkerThreads, m_possiblePassValues[1], m_possiblePassValues[1], threadReallocationDefaultEnabled, m_iterationUpperLimit,
+                        m_colorMapSize,
                         internalDataType::unknownType, MandelBrotRenderer::notYetInitializedInt64},
       m_vectorAllocator(vectorAllocator),
       threadMediator(rendererData, vectorAllocator),
@@ -218,6 +221,11 @@ void RenderThread::setNumberOfThreads(int value)
 void RenderThread::setNumberOfPasses(int value)
 {
     rendererData.m_nextNumPassValue = value;
+}
+
+int RenderThread::getNumberOfPasses() const
+{
+    return rendererData.m_nextNumPassValue;
 }
 
 void RenderThread::cleanup()
@@ -534,6 +542,12 @@ void RenderThread::initializeSupportedTypesTable(typeNameUser& nameUser)
     AddNumericTypeToSelector("128 bit integer", internalDataType::int128, nameUser, gccLikeTypesUsed);
 }
 
+void RenderThread::setMaxIterationLimit(int value)
+{
+    m_iterationUpperLimit = value;
+    rendererData.m_iterationUpperLimit = m_iterationUpperLimit;
+}
+
 void RenderThread::setColormapSize(int value)
 {
     //TODO: throw exception if required memory is lacking?
@@ -596,6 +610,7 @@ void RenderThread::writeSettings()
     applicationSettingsHandler.getSettings().setValue("currentNumPassValue", rendererData.m_currentNumPassValue);
     applicationSettingsHandler.getSettings().setValue("nextNumPassValue", rendererData.m_nextNumPassValue);
     applicationSettingsHandler.getSettings().setValue("threadMediatorEnabled", threadMediator.getEnabled());
+    applicationSettingsHandler.getSettings().setValue("iterationUpperLimit", rendererData.m_iterationUpperLimit);
     applicationSettingsHandler.getSettings().setValue("colourMapSize", rendererData.m_colorMapSize);
     applicationSettingsHandler.getSettings().setValue("internalNumericType", toUnderlyingType(rendererData.m_numericType));
     applicationSettingsHandler.getSettings().endGroup();
@@ -608,8 +623,10 @@ void RenderThread::processSettingUpdate(QSettings &settings)
 
     numWorkerThreads = settings.value("numWorkerThreads", calculateInitialNumThreads()).toInt();
     rendererData.m_pendingNumWorkerThreads = numWorkerThreads;
-    rendererData.m_currentNumPassValue = settings.value("currentNumPassValue", possiblePassValues[1]).toInt();
+    rendererData.m_currentNumPassValue = settings.value("currentNumPassValue", m_possiblePassValues[1]).toInt();
     rendererData.m_nextNumPassValue = rendererData.m_currentNumPassValue;
+    rendererData.m_iterationUpperLimit = settings.value("iterationUpperLimit", 
+                        RenderWorker::calcMaxIterations(MandelBrotRenderer::defaultNumPassesValue)).toInt();
     rendererData.m_colorMapSize = settings.value("colourMapSize", MandelBrotRenderer::DefaultColormapSize).toInt();
     rendererData.m_numericType = static_cast<internalDataType>(settings.value("internalNumericType",
                                                                             static_cast<int>(internalDataType::doublePrecisionFloat)).toInt());
@@ -737,6 +754,7 @@ void RenderThread::run()
                             m_mandelbrotWidgetThreadOwner,
                                                  static_cast<uint>(pass),
                                                  static_cast<uint>(NumPasses),
+                                                 m_iterationUpperLimit,
                                                  colormap,
                                                  restart,
                                                  abort,

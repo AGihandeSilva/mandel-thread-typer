@@ -15,6 +15,7 @@
 #include <QComboBox>
 #include <QStandardItemModel>
 #include <QCloseEvent>
+#include <QPushButton>
 
 #include <exception>
 #include <iostream>
@@ -27,13 +28,14 @@
 #include "mandelbrotwidget.h"
 #include "settingshandler.h"
 #include "MandelbrotGuiTools.h"
+#include "renderworker.h"
 
 
 using MandelBrotRenderer::addHorizontalLine;
 
 
 ToolsOptionsWidget::ToolsOptionsWidget(RenderThread *masterThread, MandelbrotWidget* mainWidget, SettingsHandler& settingsHandler)
-    : sliderTitle(nullptr), threadCountSlider(nullptr), numPassesTitle(nullptr), threadAlgorithmTitle(nullptr),
+    : sliderTitle(nullptr), threadCountSlider(nullptr), numPassesTitle(nullptr), m_maxIterationLimitLabel(nullptr), threadAlgorithmTitle(nullptr),
       colorMapTitle(nullptr), numericTypeTitle(nullptr), showInfoButton(nullptr), okOrCancelBox(nullptr),
       masterThread(masterThread), mainWidget(mainWidget),
       applicationSettingsHandler(settingsHandler),
@@ -59,6 +61,15 @@ ToolsOptionsWidget::ToolsOptionsWidget(RenderThread *masterThread, MandelbrotWid
     numPassesLayout =  new QHBoxLayout;
 
     numPassesButtons = addNumPassesArea();
+
+    addHorizontalLine(this, toolsOptionsLayout);
+
+    m_maxIterationLimitSetting = new QSpinBox;
+
+    m_resetMaxIterationLimitButton = new QPushButton("Reset iteration limit");
+    m_resetMaxIterationLimitButton->setAutoDefault(false);
+
+    addMaxIterationLimitField();
 
     addHorizontalLine(this, toolsOptionsLayout);
 
@@ -113,6 +124,9 @@ void ToolsOptionsWidget::processSettingUpdate(QSettings& settings)
 
     m_threadMediatorEnabled = settings.value("threadMediatorEnabled", masterThread->getThreadMediator().getEnabled()).toBool();
 
+    m_iterationUpperLimit = settings.value("iterationUpperLimit", 
+                RenderWorker::calcMaxIterations(MandelBrotRenderer::defaultNumPassesValue)).toInt();
+
     m_colorMapSize = settings.value("colourMapSize", MandelBrotRenderer::DefaultColormapSize).toInt();
 
     settings.endGroup();
@@ -120,6 +134,12 @@ void ToolsOptionsWidget::processSettingUpdate(QSettings& settings)
     settings.beginGroup("InformationDisplay");
     displayDetailedInfo = settings.value("detailedDisplayEnabled", true).toBool();
     settings.endGroup();
+}
+
+void ToolsOptionsWidget::resetMaxIterationLimit()
+{
+    m_iterationUpperLimit = static_cast<int>(RenderWorker::calcMaxIterations(masterThread->getNumberOfPasses()));
+    setMaxIterationLimitInGUI();
 }
 
 void ToolsOptionsWidget::updateAndShow()
@@ -207,6 +227,12 @@ void ToolsOptionsWidget::setNumPassesInGUI()
     setSelectedNumPassButton(findSelectedNumPassesButton());
 }
 
+void ToolsOptionsWidget::setMaxIterationLimitInGUI()
+{
+    masterThread->setMaxIterationLimit(m_iterationUpperLimit);
+    m_maxIterationLimitSetting->setValue(m_iterationUpperLimit);
+}
+
 void ToolsOptionsWidget::setColorMapSizeinGUI()
 {
     masterThread->setColormapSize(m_colorMapSize);
@@ -230,6 +256,7 @@ void ToolsOptionsWidget::refresh()
     setAlgorithmInGUI();
     setNumWorkerThreadsInGUI();
     setNumPassesInGUI();
+    setMaxIterationLimitInGUI();
     setColorMapSizeinGUI();
     setDetailedInfoInGUI();
     setNumericTypeInGUI();
@@ -317,15 +344,47 @@ void ToolsOptionsWidget::createThreadSlider()
     setNumWorkerThreadsInGUI();
 }
 
+void ToolsOptionsWidget::addMaxIterationLimitField()
+{
+    const int minIterationUpperLimit = RenderWorker::calcMaxIterations(0);
+    const int maxIterationUpperLimit = RenderWorker::calcMaxIterations(MandelBrotRenderer::MAX_PASSES);
+    Q_ASSERT(m_maxIterationLimitSetting != nullptr);
+    m_maxIterationLimitSetting->setRange(minIterationUpperLimit, maxIterationUpperLimit);
+
+    m_maxIterationLimitSetting->setValue(m_iterationUpperLimit);
+
+    setMaxIterationLimitInGUI();
+
+    m_maxIterationLimitLabel = new QLabel("Max iterations per pixel [" +
+        QString::number(m_maxIterationLimitSetting->minimum()) + " to " +
+        QString::number(m_maxIterationLimitSetting->maximum()) + " shades]:");
+
+    QColor resetColour(Qt::darkGreen);
+    QString resetStyleSheet = QStringLiteral("background-color: %1").arg(resetColour.name());
+
+    m_resetMaxIterationLimitButton->setStyleSheet(resetStyleSheet);
+
+    bool ok = connect(m_maxIterationLimitSetting, &QSpinBox::valueChanged, masterThread, &RenderThread::setMaxIterationLimit); Q_ASSERT(ok);
+    ok = connect(m_maxIterationLimitSetting, &QSpinBox::valueChanged, mainWidget, &MandelbrotWidget::displayUpperIterationLimit); Q_ASSERT(ok);
+    ok = connect(m_resetMaxIterationLimitButton, &QPushButton::clicked, this, &ToolsOptionsWidget::resetMaxIterationLimit); Q_ASSERT(ok);
+
+    toolsOptionsLayout->addWidget(m_maxIterationLimitLabel);
+    toolsOptionsLayout->addWidget(m_maxIterationLimitSetting);
+    toolsOptionsLayout->addWidget(m_resetMaxIterationLimitButton);
+
+    mainWidget->displayUpperIterationLimit(m_iterationUpperLimit);
+}
+
 void ToolsOptionsWidget::addColorMapSizeField()
 {
     constexpr int MIN_COLORMAP_SIZE = 128;
     constexpr int MAX_COLORMAP_SIZE = 32768;
+    Q_ASSERT(colorMapSizeSetting != nullptr);
     colorMapSizeSetting->setRange(MIN_COLORMAP_SIZE, MAX_COLORMAP_SIZE);
 
     colorMapSizeSetting->setToolTip(tr("Press RETURN to re-render the image with the new color map setting"));
 
-    Q_ASSERT(colorMapSizeSetting != nullptr);
+    
     Q_ASSERT(m_colorMapSize >= colorMapSizeSetting->minimum() &&
              m_colorMapSize <= colorMapSizeSetting->maximum());
     setColorMapSizeinGUI();
@@ -334,8 +393,6 @@ void ToolsOptionsWidget::addColorMapSizeField()
 
     connect(colorMapSizeSetting, SIGNAL(valueChanged(int)), masterThread, SLOT(setColormapSize(int)));
     connect(colorMapSizeSetting, SIGNAL(valueChanged(int)), mainWidget, SLOT(displayColorMapSizeInfo(int)));
-
-    connect(colorMapSizeSetting, SIGNAL(editingFinished()), mainWidget, SLOT(initiateRefresh()));
 
     colorMapTitle = new QLabel("Colour Map Size [" +
                                 QString::number(colorMapSizeSetting->minimum()) + " to " +

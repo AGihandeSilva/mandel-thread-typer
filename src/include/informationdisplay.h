@@ -27,7 +27,8 @@ public:
     void setThreadsInfo(int numThreads);
     void setPassesInfo(int numPasses);
     void setDynamicTasksInfo(bool dynamicTasksEnabled);
-    void setColorMapSize(int m_colorMapSize);
+    void setUpperIterationLimit(int upperIterationLimit);
+    void setColorMapSize(int colorMapSize);
     void displayInternalDataType(QString description);
     void setIterationSumCount(qint64 iterationSum);
     void setIterationsPerPixel(double iterationsPerPixel);
@@ -106,6 +107,9 @@ private:
     InformationLabel m_leftBottomYInfo;
     InformationLabel m_widthInfo;
     InformationLabel m_heightInfo;
+
+    InformationLabel m_upperIterationLimitLabel;
+    InformationLabel m_upperIterationLimitInfo;
 
     InformationLabel m_colorMapSizeLabel;
     InformationLabel m_colorMapSizeInfo;

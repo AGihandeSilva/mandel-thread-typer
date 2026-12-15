@@ -11,7 +11,9 @@ InformationDisplay::InformationDisplay(MandelbrotWidget& mainWidget,SettingsHand
     : m_timeTakenLabel("Render Time (s):"), m_percentageDoneLabel("Progress: "), m_currentStateLabel("Current State: "),
                 m_numThreadsLabel("Threads:"), m_numPassesLabel("Passes:"), m_dynamicTasksLabel("Dynamic Tasks: "),
                 m_xLabel("X:") ,m_yLabel("Y:"),
-                m_widthLabel("Width:"), m_heightLabel("Height:"), m_colorMapSizeLabel("ColourMap Size:"), m_numericTypeLabel("Internal Data Type"),
+                m_widthLabel("Width:"), m_heightLabel("Height:"),
+                m_upperIterationLimitLabel("Pixel Iteration Limit"),
+                m_colorMapSizeLabel("ColourMap Size:"), m_numericTypeLabel("Internal Data Type"),
                 m_pixmapSizeLabel("Image Size: "), m_iterationSumLabel("Iterations sum: "), m_iterationsPerPixelLabel("Iterations per pixel"),
                 m_elapsedTime(std::optional<uint>{}),
                 m_currentState(renderState::idle),
@@ -52,6 +54,8 @@ InformationDisplay::InformationDisplay(MandelbrotWidget& mainWidget,SettingsHand
 
     m_informationDisplayLayout.addWidget(&m_dynamicTasksLabel, currentRow, 0);
     m_informationDisplayLayout.addWidget(&m_dynamicTasksInfo, currentRow, 1);
+    m_informationDisplayLayout.addWidget(&m_upperIterationLimitLabel, currentRow, 2);
+    m_informationDisplayLayout.addWidget(&m_upperIterationLimitInfo, currentRow, 3);
 
     ++currentRow;
     m_informationDisplayLayout.addWidget(&m_xLabel, currentRow, 0);
@@ -116,9 +120,14 @@ void InformationDisplay::setDynamicTasksInfo(bool dynamicTasksEnabled)
     m_dynamicTasksInfo.setText(MandelBrotRenderer::getBoolValueAsString(dynamicTasksEnabled));
 }
 
-void InformationDisplay::setColorMapSize(int m_colorMapSize)
+void InformationDisplay::setUpperIterationLimit(int upperIterationLimit)
 {
-    m_colorMapSizeInfo.setText(QString::number(m_colorMapSize));
+    m_upperIterationLimitInfo.setText(QString::number(upperIterationLimit));
+}
+
+void InformationDisplay::setColorMapSize(int colorMapSize)
+{
+    m_colorMapSizeInfo.setText(QString::number(colorMapSize));
 }
 
 void InformationDisplay::displayInternalDataType(QString description)

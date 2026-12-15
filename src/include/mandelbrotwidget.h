@@ -120,7 +120,8 @@ public slots:
     void displayThreadsInfo(int numThreads);
     void displayPassesInfo(int numPasses);
     void setIterationSumCount(qint64 iterationSum);
-    void displayColorMapSizeInfo(int m_colorMapSize);
+    void displayUpperIterationLimit(int upperIterationLimit);
+    void displayColorMapSizeInfo(int colorMapSize);
     void displayInternalDataType(const QString& description);
     void initiateQuit();
     void accomplishQuit();

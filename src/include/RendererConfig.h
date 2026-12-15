@@ -18,7 +18,7 @@ public:
     RendererConfig(bool detailedDisplayEnabled,
                    QSize size, QPoint pos, const MandelBrotRenderer::CoordValue& originX, const MandelBrotRenderer::CoordValue& originY, 
                    const MandelBrotRenderer::CoordValue& curScale, const MandelBrotRenderer::CoordValue& pixmapScale,
-                   bool threadMediatorEnabled, int m_colorMapSize, MandelBrotRenderer::internalDataType dataType);
+                   bool threadMediatorEnabled, int iterationUpperLimit, int colorMapSize, MandelBrotRenderer::internalDataType dataType);
 
     explicit RendererConfig(MandelBrotRenderer::RenderState&& state);
 
@@ -43,7 +43,6 @@ public:
     double getCurScale() const;
     double getPixmapScale() const;
     bool getThreadMediatorEnabled() const;
-    bool getColorMapSize() const;
     MandelBrotRenderer::RenderState getState() { return state;}
     MandelBrotRenderer::internalDataType getInternalDataType() const;
 

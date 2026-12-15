@@ -10,10 +10,19 @@ using MandelBrotRenderer::DoubleResult;
 RendererConfig::RendererConfig(bool detailedDisplayEnabled,
                    QSize size, QPoint pos, const MandelBrotRenderer::CoordValue& originX, const MandelBrotRenderer::CoordValue& originY,
                    const MandelBrotRenderer::CoordValue& curScale, const MandelBrotRenderer::CoordValue& pixmapScale,
-                   bool threadMediatorEnabled, int m_colorMapSize, MandelBrotRenderer::internalDataType dataType) :
+                   bool threadMediatorEnabled, int iterationUpperLimit, int colorMapSize, MandelBrotRenderer::internalDataType dataType) :
 
-    state { detailedDisplayEnabled, size, pos, originX, originY, curScale,
-            pixmapScale, threadMediatorEnabled, m_colorMapSize, dataType} {}
+    state { .m_detailedDisplayEnabled = detailedDisplayEnabled, 
+            .m_size = size, 
+            .m_pos = pos, 
+            .m_originX = originX, 
+            .m_originY = originY, 
+            .m_curScale = curScale,
+            .m_pixmapScale = pixmapScale, 
+            .m_threadMediatorEnabled = threadMediatorEnabled, 
+            .m_iterationUpperLimit = iterationUpperLimit, 
+            .m_colorMapSize = colorMapSize,
+            .m_numericType = dataType} {}
 
 RendererConfig::RendererConfig(MandelBrotRenderer::RenderState&& state) : state(std::move(state)){}
 
@@ -87,11 +96,6 @@ bool RendererConfig::sizeIsInvalid(const QSize &size) const
 bool RendererConfig::getThreadMediatorEnabled() const
 {
     return state.m_threadMediatorEnabled;
-}
-
-bool RendererConfig::getColorMapSize() const
-{
-    return state.m_colorMapSize;
 }
 
 MandelBrotRenderer::internalDataType RendererConfig::getInternalDataType() const

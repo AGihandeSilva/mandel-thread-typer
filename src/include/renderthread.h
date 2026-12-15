@@ -116,7 +116,7 @@ public:
     int         getNumWorkerThreads() const { return numWorkerThreads; }
     MandelBrotRenderer::internalDataType getInternalDataType() const;
 
-    const MandelBrotRenderer::MQintVector& getPossiblePassValues() const { return possiblePassValues; }
+    const MandelBrotRenderer::MQintVector& getPossiblePassValues() const { return m_possiblePassValues; }
 
     int  getRunningNumPasses() const { return rendererData.m_currentNumPassValue; }
     void setOwnerOnce(MandelbrotWidget * owner);
@@ -140,6 +140,8 @@ public:
 
     using typeNameUser = std::function<void (const QString&, bool) >;
 
+    int getNumberOfPasses() const;
+
 public slots:
     void publishCoordinates();
     void cleanup();
@@ -154,6 +156,7 @@ public slots:
     void pauseTimer();
     void stopTimer();
     void resumeTimer();
+    void setMaxIterationLimit(int value);
     void setColormapSize(int value);
     void setInternalDataType(const QString& description);
     void initializeSupportedTypesTable(typeNameUser& nameUser);
@@ -212,7 +215,7 @@ private:
     bool finishTheLoop;
     int currentPass;
     mutable qint64 checksum;
-    const MandelBrotRenderer::MQintVector possiblePassValues;
+    const MandelBrotRenderer::MQintVector m_possiblePassValues;
 
     MandelBrotRenderer::TypePrecisonMap precisionRangeInfo;
 
@@ -259,6 +262,7 @@ private:
     bool abort;
     const QImage * currentImage;
     int computationChunksDone;
+    int m_iterationUpperLimit;
     int m_colorMapSize;
 
     QTimer timerInSeconds;
